@@ -570,7 +570,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
 <script>
 // ⚠ Must be the /exec link of your Apps Script deployment (Deploy > Manage deployments).
 const GAS_URL = "https://script.google.com/macros/s/AKfycbz1hy1Z5su7y3GJ5Lzy4AigAGUwRiwXIxrHn0WvO-OrXS4zD-sZPY6dzhZG5B5J4aCP/exec";
-const APP_VERSION = "3.6";
+const APP_VERSION = "3.7";
 let SERVER_VERSION = "";
 
 const $ = id => document.getElementById(id);
@@ -864,10 +864,11 @@ async function loadClients(){
   $("dsClientBtns").querySelectorAll("[data-dc]").forEach(b=>b.onclick=()=>{ $("dsClient").value=b.dataset.dc; $("dsStartFree").onclick(); });
   renderClients();
 }
-// the same fixed list as Offer Desk, which prices each trip from the client's price list
-const VEHICLES=["Pickup","Small Dyna","Big Dyna","Small truck","Big truck","Container"];
+// the vehicle list is kept in Offer Desk (Prices & settings); the server passes it on
 async function loadVehicles(){
-  $("puVehicle").innerHTML='<option value="">— choose —</option>'+VEHICLES.map(t=>`<option>${esc(t)}</option>`).join("");
+  let list=[];
+  try{ list=(await api("getVehicleTypes")).types||[]; }catch(e){}
+  $("puVehicle").innerHTML='<option value="">— choose —</option>'+list.map(t=>`<option>${esc(t)}</option>`).join("");
 }
 function renderClients(){
   $("clList").innerHTML = CLIENTS.length ? CLIENTS.map((c,i)=>`
@@ -1521,6 +1522,7 @@ $("dsPickup").onclick=async()=>{
   if(!DS.items||!DS.items.length) return toast("Nothing is in the despatch area for this despatch yet");
   LOADED={};
   $("dsWork").style.display="none"; $("dsReady").style.display="none"; $("puWork").style.display="block"; window.scrollTo(0,0);
+  if(!$("puVehicle").value) loadVehicles();   // picks up changes made in Offer Desk
   $("puTitle").textContent="Pickup — "+DS.despatchNo+" — "+DS.clientName;
   $("puDate").value=isoToday(); $("puDate").max=isoToday(); $("puVoucher").value=""; $("puNoEmail").checked=false; puDateNote();
   renderLoad(); sizeSig(); $("puScan").focus();
