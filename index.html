@@ -41,6 +41,7 @@
   .btn.main{background:var(--brand);color:#fff;width:100%}
   .btn.alt{background:#fff;color:var(--brand);border:1px solid var(--brand)}
   .btn.small{padding:7px 12px;margin-top:6px;font-size:14px}
+  .qnotes{display:flex;flex-wrap:wrap;gap:6px}.qnotes .btn.small{margin-top:6px;padding:6px 10px}
   .btn.danger{background:#fff;color:var(--bad);border:1px solid var(--bad)}
   .btn:disabled{opacity:.5;cursor:default}
   .muted{color:var(--muted);font-size:14px}
@@ -280,7 +281,8 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
         <div><label for="rxLoc">Shelf location — type it once, it stays for the next items</label>
           <input id="rxLoc" autocomplete="off" placeholder="e.g. AK"></div>
         <div><label for="rxNote">Condition note for the next item (optional)</label>
-          <input id="rxNote" autocomplete="off" placeholder="e.g. torn cover"></div>
+          <input id="rxNote" autocomplete="off" placeholder="e.g. torn cover">
+          <div class="qnotes"><button type="button" class="btn alt small" data-qn="Damaged">Damaged</button><button type="button" class="btn alt small" data-qn="Torn">Torn</button><button type="button" class="btn alt small" data-qn="Scratched">Scratched</button><button type="button" class="btn alt small" data-qn="Wet">Wet</button><button type="button" class="btn alt small" data-qn="">Other…</button></div></div>
       </div>
       <div class="prompt" id="rxPrompt" style="margin-top:12px">Scan the reel, box or its label</div>
       <input id="rxScan" autocomplete="off" inputmode="none" aria-label="Scan">
@@ -510,7 +512,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
     </div>
     <div class="row">
       <div><label for="cPhone">Phone</label><input id="cPhone"></div>
-      <div><label for="cEmail">Email</label><input id="cEmail"></div>
+      <div><label for="cEmail">Email — GRVs are sent here (several: separate with commas)</label><input id="cEmail" placeholder="a@client.com, b@client.com"></div>
     </div>
     <h3>Billing</h3>
     <div class="row">
@@ -570,7 +572,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
 <script>
 // ⚠ Must be the /exec link of your Apps Script deployment (Deploy > Manage deployments).
 const GAS_URL = "https://script.google.com/macros/s/AKfycbz1hy1Z5su7y3GJ5Lzy4AigAGUwRiwXIxrHn0WvO-OrXS4zD-sZPY6dzhZG5B5J4aCP/exec";
-const APP_VERSION = "3.7";
+const APP_VERSION = "3.8";
 let SERVER_VERSION = "";
 
 const $ = id => document.getElementById(id);
@@ -992,6 +994,7 @@ async function loadOpenShipments(){
 let RX={shipmentNo:null,lines:[],line:null,code:null,step:"item",extra:null,nolist:false,busy:false};
 const LAST_LOC={};   // last shelf typed, per shipment
 const LAST_DATE={};  // date in chosen, per shipment
+const LAST_NEED={};  // 3.8: batch / production date typed on the last item, per shipment (carried to the next)
 function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function lineDate(v){if(!v)return "";const d=new Date(v);if(isNaN(d))return String(v);return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()}
 function dmy(iso){const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+"/"+m[2]+"/"+m[1]:""}
@@ -1020,11 +1023,26 @@ async function refreshShipment(){
   $("rxLines").innerHTML=RX.lines.map(l=>{
     const t=l.Received==="Yes"?'<span class="tag ok">received</span>':l.Received==="Extra"?'<span class="tag warn">extra</span>':'<span class="tag">waiting</span>';
     const miss=req.filter(f=>String(l[f]==null?"":l[f]).trim()==="");
-    return `<div class="item">${esc(l.Description||"")} ${t}${miss.length&&l.Received!=="No"?'<span class="tag bad">missing details</span>':""}
+    return `<div class="item">${esc(l.Description||"")} ${t}${miss.length&&l.Received!=="No"?'<span class="tag bad">missing details</span>':""}${l.ShipmentStatus!=="Closed"?` <button type="button" class="btn alt small" data-edit="${l._row}" style="margin:0 0 0 6px;padding:3px 9px">Edit</button>`:""}
       <div class="muted">${itemLine(l,first.ClientCode)}${l.ClientRef?" · "+esc(l.ClientRef):""} ${l.ItemID?"· "+esc(l.ItemID)+(l.Received==="No"?" (label printed)":" → "+esc(l.Location)):""}</div>
       ${l.Notes?`<div class="muted" style="color:var(--bad)">${esc(l.Notes)}</div>`:""}</div>`;
   }).join("");
+  $("rxLines").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editLine(Number(b.dataset.edit)));
 }
+/* 3.8: correct a line's description or remarks before the GRV */
+async function editLine(row){
+  const l=(RX.lines||[]).find(x=>x._row===row); if(!l) return;
+  const d=prompt("Description for this item:",l.Description||""); if(d===null) return;
+  const n=prompt("Remarks / condition note (leave empty for none):",l.Notes||""); if(n===null) return;
+  if(!d.trim()) return toast("The description cannot be empty");
+  try{ await api("updateLine",{shipmentNo:RX.shipmentNo,row,fields:{Description:d.trim(),Notes:n.trim()}}); toast("Line updated"); await refreshShipment(); }
+  catch(e){ toast(e.message); }
+}
+document.querySelectorAll("[data-qn]").forEach(b=>b.onclick=()=>{
+  const w=b.dataset.qn, i=$("rxNote");
+  if(w){ const cur=i.value.trim(); if(!cur.toLowerCase().split(/[,;]\s*/).includes(w.toLowerCase())) i.value=cur?cur+", "+w:w; }
+  i.focus();
+});
 function resetScan(){
   RX.line=null; RX.code=null; RX.step="item"; RX.extra=null;
   $("rxPrompt").textContent="Scan the reel, box or its label";
@@ -1093,15 +1111,16 @@ function proceedReceive(){
   const what=RX.extra?(RX.extra.Description||"extra item"):(RX.line.Description||"item");
   const miss=RX.line?required(code).filter(f=>String(RX.line[f]==null?"":RX.line[f]).trim()===""):[];
   $("rxDetailInfo").innerHTML=RX.line?`<strong>${esc(RX.line.Description||"")}</strong><div class="muted">${itemLine(RX.line,code)}</div>`:`<strong>${esc(what)}</strong>`;
-  $("rxNeed").innerHTML=miss.length?`<p class="need">Missing — fill in now:</p><div class="row">`+
-    miss.map(f=>`<div><label for="need_${f}">${esc(L(code,f))}</label><input id="need_${f}" data-f="${f}"></div>`).join("")+`</div>`:"";
+  const prev=LAST_NEED[RX.shipmentNo||""]||{}, carried=miss.some(f=>prev[f]);
+  $("rxNeed").innerHTML=miss.length?`<p class="need">Missing — fill in now${carried?" (filled from the last item: change it if this one is different)":""}:</p><div class="row">`+
+    miss.map(f=>`<div><label for="need_${f}">${esc(L(code,f))}</label><input id="need_${f}" data-f="${f}" value="${esc(prev[f]||"")}"></div>`).join("")+`</div>`:"";
   if(!miss.length && $("rxLoc").value.trim()) return doReceive();
   $("rxDetail").style.display="block"; updateSaveLabel();
   strip("rxStrip","info",RX.code+" → "+what);
   if(miss.length){
     $("rxPrompt").textContent="Fill in the missing details, then press Receive";
     $("rxNeed").querySelectorAll("input").forEach(i=>i.addEventListener("keydown",e=>{ if(e.key==="Enter") doReceive(); }));
-    $("rxNeed").querySelector("input").focus();
+    const first=$("rxNeed").querySelector("input"); first.focus(); if(first.value) first.select();
   } else {
     $("rxPrompt").textContent="Type the shelf location above, then press Receive";
     $("rxLoc").focus();
@@ -1129,6 +1148,7 @@ async function doReceive(){
     else if(RX.extra) await api("addExtraItem",{shipmentNo:RX.shipmentNo,itemId:code,location:loc,note,item:RX.extra});
     else await api("receiveItem",{shipmentNo:RX.shipmentNo,row:RX.line._row,itemId:code,location:loc,note,fields:dockFields()});
     LAST_LOC[RX.shipmentNo]=loc;
+    const typed=dockFields(); if(Object.keys(typed).length) LAST_NEED[RX.shipmentNo||""]=Object.assign({},LAST_NEED[RX.shipmentNo||""]||{},typed);
     strip("rxStrip","ok","Received "+code+" → "+loc+(note?" · noted":""));
     $("rxNote").value="";
     resetScan(); refreshShipment();
@@ -1159,7 +1179,9 @@ $("rxComplete").onclick=async()=>{
   if(!confirm("Complete "+RX.shipmentNo+" and issue a GRV?\nDate in: "+(dmy(din)||"today")+(waiting?"\n\n"+waiting+" line(s) not received will be marked MISSING.":""))) return;
   try{
     const r=await api("completeShipment",{shipmentNo:RX.shipmentNo,dateIn:din});
-    alert("GRV "+r.grv+" issued.\n"+r.received+" items moved into stock"+(r.missing.length?"\n"+r.missing.length+" marked missing":""));
+    const sent=r.emailError?"\n\nThe GRV email was NOT sent: "+r.emailError
+      :(r.emailedTo&&r.emailedTo.length?"\n\nGRV emailed to:\n"+r.emailedTo.join("\n")+(r.emailCc?"\nCopy to: "+r.emailCc:""):"");
+    alert("GRV "+r.grv+" issued.\n"+r.received+" items moved into stock"+(r.missing.length?"\n"+r.missing.length+" marked missing":"")+sent);
     $("rxBack").onclick();
   }catch(e){ alert(e.message); }
 };
