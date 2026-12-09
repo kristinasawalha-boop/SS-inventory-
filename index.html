@@ -122,6 +122,24 @@
   .steps b{color:var(--ink)}
   .bigdone{text-align:center;padding:22px 14px}
   .bigdone .tick{font-size:52px;line-height:1;color:var(--ok);font-weight:700}
+  /* 3.9: condition ticks, photos, label in use, GRV check */
+  .conds{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:6px}
+  .cond{white-space:nowrap}
+  .cond{display:flex;gap:8px;align-items:center;margin:0;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-weight:500;font-size:15px;cursor:pointer}
+  .cond input{width:auto;margin:0}
+  .cond.on{background:#FFF4DD;border:1.5px solid #D49A1C}
+  .arx{font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+  .photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .photos .ph{position:relative;border:1px solid var(--line);border-radius:6px;padding:6px 26px 6px 8px;font-size:13px;background:#fff}
+  .photos .ph button{position:absolute;right:2px;top:2px;border:0;background:none;color:var(--bad);font-size:16px;cursor:pointer}
+  .camera{display:inline-flex;align-items:center;gap:8px}
+  .lbox{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#EEF5F5;border:1px solid #BCD6D6;border-radius:10px;padding:10px 14px;margin-top:12px}
+  .lbox .big{font-size:22px;font-weight:700}
+  .lbox .k{font-size:12px;color:var(--muted)}
+  table.cmp{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}
+  table.cmp th,table.cmp td{padding:8px 6px;border-top:1px solid var(--line);text-align:right}
+  table.cmp th:first-child,table.cmp td:first-child{text-align:left}
+  table.cmp .neg{color:var(--bad);font-weight:700}
 </style>
 <style>
   /* new-request alarm (3.2) */
@@ -227,6 +245,7 @@
     <div class="card" data-grp="known" hidden>
       <h2>Shipments waiting to be received<span class="ar" lang="ar">شحنات بانتظار الاستلام</span></h2>
       <div id="openShipments" class="list muted">Loading…</div>
+      <div id="cancelledShipments" class="list"></div>
     </div>
     <div class="card" data-grp="known" hidden>
       <h2>New shipment from a packing list<span class="ar" lang="ar">شحنة جديدة من قائمة التعبئة</span></h2>
@@ -280,9 +299,12 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
       <div class="row">
         <div><label for="rxLoc">Shelf location — type it once, it stays for the next items</label>
           <input id="rxLoc" autocomplete="off" placeholder="e.g. AK"></div>
-        <div><label for="rxNote">Condition note for the next item (optional)</label>
-          <input id="rxNote" autocomplete="off" placeholder="e.g. torn cover">
-          <div class="qnotes"><button type="button" class="btn alt small" data-qn="Damaged">Damaged</button><button type="button" class="btn alt small" data-qn="Torn">Torn</button><button type="button" class="btn alt small" data-qn="Scratched">Scratched</button><button type="button" class="btn alt small" data-qn="Wet">Wet</button><button type="button" class="btn alt small" data-qn="">Other…</button></div></div>
+        <input id="rxNote" type="hidden">
+      </div>
+      <div class="lbox" id="rxLabelBox" style="display:none">
+        <div style="flex:1 1 220px"><div class="k">LABEL IN USE · check it matches the reel</div>
+          <div><span class="k">Batch </span><span class="big" id="lbBatch">—</span> &nbsp; <span class="k">Prod. date </span><span class="big" id="lbProd">—</span></div></div>
+        <label class="btn alt small camera" style="margin:0">Label changed · take new photo<input type="file" id="lbPhoto" accept="image/*" capture="environment" hidden></label>
       </div>
       <div class="prompt" id="rxPrompt" style="margin-top:12px">Scan the reel, box or its label</div>
       <input id="rxScan" autocomplete="off" inputmode="none" aria-label="Scan">
@@ -293,6 +315,29 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
         <button class="btn main" id="rxSave">Receive</button>
       </div>
       <button class="btn alt small" id="rxCancel" style="display:none">Cancel this item</button>
+    </div>
+
+    <div class="card" id="rxUnit" style="display:none;margin-top:14px;border:2px solid var(--brand)">
+      <div class="row" style="align-items:center"><div><h2 id="ulTitle" style="margin:0">Just scanned</h2></div>
+        <div style="flex:0 0 auto"><button class="btn alt small" id="ulClose" style="margin:0">Close</button></div></div>
+      <div id="ulInfo"></div>
+      <h3>Condition · <span class="arx">الحالة</span> <span class="muted" style="font-weight:400">(tick what applies; leave empty if good)</span></h3>
+      <div class="conds" id="ulConds"></div>
+      <label for="ulNote">Note (optional)</label><input id="ulNote" autocomplete="off" placeholder="e.g. outer wrap torn on top edge, board OK">
+      <div class="row" style="align-items:center;margin-top:10px">
+        <div style="flex:0 0 auto"><label class="btn main camera" style="margin:0;width:auto">Take a photo · <span class="arx">التقط صورة</span><input type="file" id="ulPhoto" accept="image/*" capture="environment" hidden></label></div>
+        <div class="muted" id="ulPhotoMsg">Saved small to Drive</div>
+      </div>
+      <div class="photos" id="ulPhotos"></div>
+      <div id="ulMore" style="display:none">
+        <h3>Details</h3>
+        <div class="row">
+          <div><label for="ulBatch">Batch #</label><input id="ulBatch"></div>
+          <div><label for="ulProd">Production date</label><input id="ulProd" placeholder="dd/mm/yyyy"></div>
+          <div><label for="ulDesc">Description</label><input id="ulDesc"></div>
+        </div>
+        <button class="btn alt small" id="ulSaveMore">Save details</button>
+      </div>
     </div>
 
     <div class="card" id="rxDescribe" style="display:none;margin-top:14px">
@@ -334,6 +379,27 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
       <div id="rxLines" class="list"></div>
       <button class="btn danger" id="rxComplete">Complete shipment and issue GRV</button>
       <p class="muted">Completing moves received items into stock with a GRV number, and marks anything not received as missing.</p>
+    </div>
+
+    <div class="card" id="rxGrv" style="display:none;margin-top:14px;border:2px solid var(--brand)">
+      <h2>Complete shipment &amp; issue GRV<span class="ar" lang="ar">إصدار سند الاستلام</span></h2>
+      <div id="grvInfo" class="muted"></div>
+      <div id="grvTotals"></div>
+      <div id="grvMissing"></div>
+      <div id="grvNotes"></div>
+      <h3>Truck</h3>
+      <div class="row">
+        <div><label for="grvVehicle">Vehicle type (required, for billing)</label><select id="grvVehicle"></select></div>
+        <div><label for="grvSeal">Seal no.</label><input id="grvSeal" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label for="grvDriver">Driver name</label><input id="grvDriver" autocomplete="off"></div>
+        <div><label for="grvPlate">Truck no.</label><input id="grvPlate" autocomplete="off"></div>
+      </div>
+      <div id="grvAreaRow" style="display:none"><label for="grvArea">m² in use after this delivery</label><input id="grvArea" inputmode="decimal"></div>
+      <button class="btn main" id="grvGo">Issue GRV &amp; email client</button>
+      <button class="btn alt" id="grvBack">Back to scanning</button>
+      <p class="muted">Once issued, the units are locked. Photos go with the client email.</p>
     </div>
   </div>
 </section>
@@ -460,7 +526,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
       </div>
       <div class="row">
         <div><label for="puTrips">Trips</label><input id="puTrips" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
-        <div></div>
+        <div id="puAreaRow" style="visibility:hidden"><label for="puArea">m² in use after this pickup</label><input id="puArea" inputmode="decimal"></div>
       </div>
       <p class="muted">The collector can be anyone the client sends — the items stay under the client's name.</p>
       <label>Driver signs here · <span lang="ar" style="font-family:'IBM Plex Sans Arabic',sans-serif">توقيع السائق</span></label>
@@ -497,7 +563,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
 <!-- CLIENTS -->
 <section id="tab-clients">
   <div class="card">
-    <h2>Clients and billing<span class="ar" lang="ar">العملاء والفواتير</span></h2>
+    <h2>Clients<span class="ar" lang="ar">العملاء</span></h2>
     <div id="clList" class="list muted">Loading…</div>
   </div>
   <div class="card">
@@ -516,15 +582,9 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
     </div>
     <h3>Billing</h3>
     <div class="row">
-      <div><label for="cBasis">Storage charged by</label><select id="cBasis"><option>Ton</option><option>Pallet</option><option>Box</option><option>Reel</option><option>CBM</option><option>Unit</option></select></div>
-      <div><label for="cRate">Storage rate (JD)</label><input id="cRate" inputmode="decimal" placeholder="0.125"></div>
-      <div><label for="cPer">Rate is per</label><select id="cPer"><option value="Day">Day</option><option value="Month">Month</option></select></div>
+      <div><label for="cBasis">Count stock by</label><select id="cBasis"><option>Ton</option><option>Pallet</option><option>Box</option><option>Reel</option><option>CBM</option><option>Unit</option><option value="SQM">m² (changes with each GRV / GIV)</option></select></div>
     </div>
-    <div class="row">
-      <div><label for="cHin">Handling in (JD per shipment)</label><input id="cHin" inputmode="decimal"></div>
-      <div><label for="cHout">Handling out (JD per shipment)</label><input id="cHout" inputmode="decimal"></div>
-      <div><label for="cTax">Sales tax</label><input id="cTax" inputmode="decimal" placeholder="0.16"></div>
-    </div>
+    <p class="muted">Prices are kept in Offer Desk only. This app counts what is in stock and sends the quantities there.</p>
     <h3>Receiving</h3>
     <label for="cReq">Details that must be filled before a shipment can be completed (comma separated)</label>
     <input id="cReq" placeholder="Product Name/description, Batch #, Unit No, Gross W., Net W., GSM, Width">
@@ -536,15 +596,6 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
     </div>
     <button class="btn main" id="cSave">Save client</button>
     <button class="btn alt" id="cNew">Clear form</button>
-  </div>
-  <div class="card">
-    <h2>Monthly statement</h2>
-    <div class="row">
-      <div><label for="bsClient">Client</label><select id="bsClient"></select></div>
-      <div><label for="bsMonth">Month</label><input id="bsMonth" type="month"></div>
-    </div>
-    <button class="btn alt" id="bsGo">Build statement</button>
-    <p class="muted" id="bsMsg">The statement appears in the Statement tab of the Google Sheet.</p>
   </div>
   <div class="card">
     <h2>Set a client's portal password</h2>
@@ -572,7 +623,7 @@ Titles like Serial No, Batch #, Unit No, Gross W., Net W., GSM, Width, Container
 <script>
 // ⚠ Must be the /exec link of your Apps Script deployment (Deploy > Manage deployments).
 const GAS_URL = "https://script.google.com/macros/s/AKfycbz1hy1Z5su7y3GJ5Lzy4AigAGUwRiwXIxrHn0WvO-OrXS4zD-sZPY6dzhZG5B5J4aCP/exec";
-const APP_VERSION = "3.8";
+const APP_VERSION = "3.9";
 let SERVER_VERSION = "";
 
 const $ = id => document.getElementById(id);
@@ -690,7 +741,6 @@ async function startApp(ping){
   });
   if(!["despatch","load","receive","stock","labels"].some(can))
     $("tab-home").insertAdjacentHTML("beforeend",'<p class="muted" id="noAccess">No parts of the app are switched on for you yet. Ask Tina.</p>');
-  const now=new Date(); $("bsMonth").value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
   await loadClients();
   loadVehicles();
   if(can("receive")) loadOpenShipments();
@@ -861,7 +911,7 @@ async function loadClients(){
   try{ CLIENTS = await api("getClients"); }catch(e){ toast(e.message); CLIENTS=[]; }
   const opts = CLIENTS.filter(c=>c.Active!=="No").map(c=>`<option value="${esc(c.ClientCode)}">${esc(c.ClientName)} (${esc(c.ClientCode)})</option>`).join("")
              || "<option value=''>Add a client first</option>";
-  ["nsClient","dsClient","nlClient","rtClient","bsClient"].forEach(id=>$(id).innerHTML=opts);
+  ["nsClient","dsClient","nlClient","rtClient"].forEach(id=>$(id).innerHTML=opts);
   $("dsClientBtns").innerHTML=CLIENTS.filter(c=>c.Active!=="No").map(c=>`<button class="opt" data-dc="${esc(c.ClientCode)}"><span class="ic">${esc(String(c.ClientName||c.ClientCode).slice(0,2).toUpperCase())}</span><span><b>${esc(c.ClientName)}</b><span class="s">${esc(c.ClientCode)}</span></span><span class="arr">›</span></button>`).join("")||'<p class="muted">Add a client first.</p>';
   $("dsClientBtns").querySelectorAll("[data-dc]").forEach(b=>b.onclick=()=>{ $("dsClient").value=b.dataset.dc; $("dsStartFree").onclick(); });
   renderClients();
@@ -870,15 +920,15 @@ async function loadClients(){
 async function loadVehicles(){
   let list=[];
   try{ list=(await api("getVehicleTypes")).types||[]; }catch(e){}
-  $("puVehicle").innerHTML='<option value="">— choose —</option>'+list.map(t=>`<option>${esc(t)}</option>`).join("");
+  const o='<option value="">— choose —</option>'+list.map(t=>`<option>${esc(t)}</option>`).join("");
+  $("puVehicle").innerHTML=o; $("grvVehicle").innerHTML=o;
 }
 function renderClients(){
   $("clList").innerHTML = CLIENTS.length ? CLIENTS.map((c,i)=>`
     <div class="item tap" data-i="${i}"><span class="id">${esc(c.ClientName)}</span><span class="tag">${esc(c.ClientCode)}</span>
       ${c.HasPassword?'<span class="tag ok">portal on</span>':'<span class="tag warn">no password</span>'}
       ${c.Active==="No"?'<span class="tag bad">inactive</span>':''}
-      ${!c.StorageRate?'<span class="tag warn">no storage rate</span>':''}
-      <div class="muted">${esc(c.BillingBasis||"")} ${c.StorageRate?"· "+esc(c.StorageRate)+" JD per "+esc(String(c.BillingBasis||"unit").toLowerCase())+" per "+(/month/i.test(c.StoragePricePeriod||"")?"month":"day"):""} ${c.ContactPerson?"· "+esc(c.ContactPerson):""}</div></div>`).join("")
+      <div class="muted">Counted by ${esc(c.CountBy==="sqm"?"m²"+(c.AreaNow!==""&&c.AreaNow!=null?" · "+c.AreaNow+" m² in use":""):(c.BillingBasis||"ton").toLowerCase())} ${c.ContactPerson?"· "+esc(c.ContactPerson):""}</div></div>`).join("")
     : "No clients yet — add one below.";
   $("clList").querySelectorAll(".item").forEach(el=>el.onclick=()=>fillClient(CLIENTS[el.dataset.i]));
 }
@@ -886,19 +936,16 @@ function fillClient(c){
   $("clFormTitle").textContent="Edit "+c.ClientName;
   $("cName").value=c.ClientName||""; $("cCode").value=c.ClientCode||""; $("cType").value=c.ClientType||"Business";
   $("cContact").value=c.ContactPerson||""; $("cPhone").value=c.ContactPhone1||""; $("cEmail").value=c.ContactEmail1||"";
-  $("cPer").value=/month/i.test(c.StoragePricePeriod||"")?"Month":"Day";
-  $("cBasis").value=["Ton","Pallet","Box","Reel","CBM","Unit"].find(x=>x.toLowerCase()===String(c.BillingBasis||"").toLowerCase())||"Ton";
-  $("cRate").value=c.StorageRate||""; $("cHin").value=c.HandlingInPrice||""; $("cHout").value=c.HandlingOutPrice||"";
-  $("cTax").value=c.TaxRate||""; $("cReq").value=c.RequiredFields||""; $("cLabels").value=c.FieldLabels||"";
+  $("cBasis").value=c.CountBy==="sqm"?"SQM":(["Ton","Pallet","Box","Reel","CBM","Unit"].find(x=>x.toLowerCase()===String(c.BillingBasis||"").toLowerCase())||"Ton");
+  $("cReq").value=c.RequiredFields||""; $("cLabels").value=c.FieldLabels||"";
   $("cPickup").value=c.ShowPickupToClient||"No"; $("cActive").value=c.Active||"Yes"; $("pwCode").value=c.ClientCode||"";
   window.scrollTo({top:$("clFormTitle").offsetTop-60,behavior:"smooth"});
 }
-$("cNew").onclick=()=>{ ["cName","cCode","cContact","cPhone","cEmail","cRate","cHin","cHout","cTax","cReq","cLabels"].forEach(i=>$(i).value=""); $("clFormTitle").textContent="Add a client"; };
+$("cNew").onclick=()=>{ ["cName","cCode","cContact","cPhone","cEmail","cReq","cLabels"].forEach(i=>$(i).value=""); $("clFormTitle").textContent="Add a client"; };
 $("cSave").onclick=async()=>{
   const client={ClientName:$("cName").value.trim(),ClientCode:$("cCode").value.trim(),ClientType:$("cType").value,
     ContactPerson:$("cContact").value.trim(),ContactPhone1:$("cPhone").value.trim(),ContactEmail1:$("cEmail").value.trim(),
-    BillingBasis:$("cBasis").value,StoragePricePeriod:$("cPer").value,StorageRate:$("cRate").value.trim(),HandlingInPrice:$("cHin").value.trim(),
-    HandlingOutPrice:$("cHout").value.trim(),TaxRate:$("cTax").value.trim(),RequiredFields:$("cReq").value.trim(),
+    BillingBasis:$("cBasis").value,RequiredFields:$("cReq").value.trim(),
     FieldLabels:$("cLabels").value.trim(),ShowPickupToClient:$("cPickup").value,Active:$("cActive").value};
   try{ await api("saveClient",{client}); toast("Client saved"); await loadClients(); }catch(e){ toast(e.message); }
 };
@@ -906,16 +953,6 @@ $("pwGo").onclick=async()=>{
   try{ await api("setClientPassword",{clientCode:$("pwCode").value.trim(),password:$("pwPass").value}); toast("Password set"); $("pwPass").value=""; await loadClients(); }
   catch(e){ toast(e.message); }
 };
-$("bsGo").onclick=async()=>{
-  const code=$("bsClient").value, month=$("bsMonth").value; if(!code||!month) return toast("Choose a client and a month");
-  $("bsMsg").textContent="Building…";
-  try{
-    const r=await api("buildStatement",{clientCode:code,month});
-    $("bsMsg").textContent="Statement built — grand total "+Number(r.grandTotal).toFixed(3)+" JD (opening "+r.opening+", closing "+r.closing+
-      "). Open the Statement tab in the Google Sheet."+(r.skipped?" "+r.skipped+" rows skipped: Date In not readable.":"");
-  }catch(e){ $("bsMsg").textContent=e.message; }
-};
-
 // ---------- receive: new shipment ----------
 let PARSED=[];
 const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
@@ -976,16 +1013,47 @@ $("rtGo").onclick=async()=>{
   catch(e){ toast(e.message, true); }
 };
 
+/* 3.9: the server must be on this version or later for a new feature */
+function srvAtLeast(maj,min){const v=String(SERVER_VERSION||"0").split(".").map(Number);return v[0]>maj||(v[0]===maj&&(v[1]||0)>=min)}
+function needServer(maj,min){if(srvAtLeast(maj,min))return true;alert("The server is still on "+(SERVER_VERSION||"an older version")+". Install SS Inventory Code.gs "+maj+"."+min+" first.");return false}
+const kgT=kg=>kg?(Math.round(kg)/1000).toFixed(3)+" t":"";
 async function loadOpenShipments(){
   try{
     const list=await api("listOpenShipments");
     $("openShipments").innerHTML=list.length?list.map(s=>`
-      <div class="item tap" data-no="${esc(s.shipmentNo)}"><span class="id">${esc(s.shipmentNo)}</span>
-        <span class="tag">${s.received}/${s.total} received</span>
-        <div class="muted">${esc(s.clientName)} ${s.inRef?"· "+esc(s.inRef):""} ${s.containers&&s.containers.length?"· "+s.containers.map(esc).join(", "):""}</div></div>`).join("")
+      <div class="item" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div style="flex:1 1 260px" class="tap" data-no="${esc(s.shipmentNo)}" role="button" tabindex="0"><span class="id">${esc(s.shipmentNo)}</span>
+          <span class="tag">${s.received}/${s.total} received</span>
+          <div>${esc(s.clientName)}${s.containers&&s.containers.length?" · Container <b>"+s.containers.map(esc).join(", ")+"</b>":""}</div>
+          <div class="muted">${s.orders&&s.orders.length?"Order "+s.orders.map(esc).join(", ")+" · ":""}${s.inRef?"Packing list / DN "+esc(s.inRef)+" · ":""}${s.expected||s.total} units${s.netKg?" · "+kgT(s.netKg)+" net":s.grossKg?" · "+kgT(s.grossKg)+" gross":""}</div></div>
+        <div style="flex:0 0 170px;display:flex;flex-direction:column;gap:6px">
+          <button class="btn main" style="margin:0" data-open="${esc(s.shipmentNo)}">Start receiving</button>
+          ${s.received?"":`<button class="btn alt small" style="margin:0" data-cancel="${esc(s.shipmentNo)}">Not coming · <span class="arx">لن تصل</span></button>`}
+        </div></div>`).join("")
       :"Nothing waiting. Create a shipment below when a client sends a packing list.";
-    $("openShipments").querySelectorAll(".item").forEach(el=>el.onclick=()=>openShipment(el.dataset.no));
+    $("openShipments").querySelectorAll("[data-no]").forEach(el=>{el.onclick=()=>openShipment(el.dataset.no);el.onkeydown=e=>{if(e.key==="Enter")openShipment(el.dataset.no)}});
+    $("openShipments").querySelectorAll("[data-open]").forEach(el=>el.onclick=()=>openShipment(el.dataset.open));
+    $("openShipments").querySelectorAll("[data-cancel]").forEach(el=>el.onclick=async()=>{
+      if(!needServer(2,15)) return;
+      if(!confirm(el.dataset.cancel+": mark as Not coming?\nIt leaves the waiting list and is kept in the history below. You can put it back.")) return;
+      try{ await api("cancelShipment",{shipmentNo:el.dataset.cancel}); toast("Marked Not coming"); loadOpenShipments(); }catch(e){ toast(e.message,true); }
+    });
   }catch(e){ $("openShipments").textContent=e.message; }
+  loadCancelled();
+}
+async function loadCancelled(){
+  const box=$("cancelledShipments"); if(!box) return;
+  if(!srvAtLeast(2,15)){ box.innerHTML=""; return; }
+  try{
+    const list=await api("listCancelledShipments");
+    box.innerHTML=list.length?`<h3>Not coming · <span class="arx">لن تصل</span></h3><p class="muted">Kept for history, off the waiting list.</p>`+list.map(s=>`
+      <div class="item" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><s>${esc(s.shipmentNo)}${s.containers.length?" · "+s.containers.map(esc).join(", "):""}</s>
+        <div class="muted">${esc(s.clientName)}${s.orders.length?" · order "+s.orders.map(esc).join(", "):""}${s.at?" · marked "+dmy(String(s.at).slice(0,10))+(s.by?" by "+esc(s.by):""):""}</div></div>
+        <button class="btn alt small" style="margin:0;flex:0 0 auto" data-back="${esc(s.shipmentNo)}">Put back on waiting list</button></div>`).join(""):"";
+    box.querySelectorAll("[data-back]").forEach(el=>el.onclick=async()=>{
+      try{ await api("reopenShipment",{shipmentNo:el.dataset.back}); toast("Back on the waiting list"); loadOpenShipments(); }catch(e){ toast(e.message,true); }
+    });
+  }catch(e){ box.innerHTML=""; }
 }
 
 // ---------- receive: scanning ----------
@@ -995,13 +1063,15 @@ let RX={shipmentNo:null,lines:[],line:null,code:null,step:"item",extra:null,noli
 const LAST_LOC={};   // last shelf typed, per shipment
 const LAST_DATE={};  // date in chosen, per shipment
 const LAST_NEED={};  // 3.8: batch / production date typed on the last item, per shipment (carried to the next)
+const LAST_BATCH={}; // 3.9: batch of the last unit received, per shipment (to spot a new label)
+let PENDING_LABEL=null; // 3.9: a label photo waiting for the next unit to be received
 function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function lineDate(v){if(!v)return "";const d=new Date(v);if(isNaN(d))return String(v);return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()}
 function dmy(iso){const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+"/"+m[2]+"/"+m[1]:""}
 
 async function openShipment(no){
   RX={shipmentNo:no,lines:[],line:null,code:null,step:"item",extra:null,nolist:false,busy:false};
-  $("rxPick").style.display="none"; $("rxWork").style.display="block";
+  $("rxPick").style.display="none"; $("rxWork").style.display="block"; $("rxUnit").style.display="none"; $("rxGrv").style.display="none";
   $("rxLoc").value=LAST_LOC[no]||""; $("rxNote").value=""; $("rxDate").value=LAST_DATE[no]||isoToday(); $("rxLabels").style.display=no?"":"none";
   $("rxTitle").textContent=no; strip("rxStrip","info",$("rxLoc").value?"Shelf "+$("rxLoc").value+" — scan the first item.":"Type the shelf location, then scan the first item.");
   await refreshShipment(); resetScan();
@@ -1020,28 +1090,114 @@ async function refreshShipment(){
   $("rxBar").style.width=(RX.lines.length?Math.round(done/RX.lines.length*100):0)+"%";
   $("rxCount").textContent=RX.nolist ? done+" item(s) received so far" : done+" of "+RX.lines.length+" received";
   const req=required(first.ClientCode);
-  $("rxLines").innerHTML=RX.lines.map(l=>{
+  // received first (newest scan on top), then waiting
+  const got=RX.lines.filter(l=>l.Received!=="No").sort((a,b)=>String(b.ScannedAt||"").localeCompare(String(a.ScannedAt||"")));
+  const wait=RX.lines.filter(l=>l.Received==="No");
+  $("rxLines").innerHTML=got.concat(wait).map(l=>{
     const t=l.Received==="Yes"?'<span class="tag ok">received</span>':l.Received==="Extra"?'<span class="tag warn">extra</span>':'<span class="tag">waiting</span>';
     const miss=req.filter(f=>String(l[f]==null?"":l[f]).trim()==="");
-    return `<div class="item">${esc(l.Description||"")} ${t}${miss.length&&l.Received!=="No"?'<span class="tag bad">missing details</span>':""}${l.ShipmentStatus!=="Closed"?` <button type="button" class="btn alt small" data-edit="${l._row}" style="margin:0 0 0 6px;padding:3px 9px">Edit</button>`:""}
+    const cond=condList(l.Condition), np=photosOf(l).filter(p=>!p.label).length;
+    const ctag=l.Received==="No"?"":cond.length?`<span class="tag warn">${esc(cond.join(", "))}${np?" · "+np+" photo"+(np>1?"s":""):""}</span>`:(np?`<span class="tag">${np} photo${np>1?"s":""}</span>`:'<span class="tag ok">good</span>');
+    return `<div class="item">${esc(l.Description||"")} ${t}${ctag}${miss.length&&l.Received!=="No"?'<span class="tag bad">missing details</span>':""}${l.ShipmentStatus==="Open"&&l.Received!=="No"?` <button type="button" class="btn alt small" data-edit="${l._row}" style="margin:0 0 0 6px;padding:3px 9px">Add photo / note</button>`:""}
       <div class="muted">${itemLine(l,first.ClientCode)}${l.ClientRef?" · "+esc(l.ClientRef):""} ${l.ItemID?"· "+esc(l.ItemID)+(l.Received==="No"?" (label printed)":" → "+esc(l.Location)):""}</div>
       ${l.Notes?`<div class="muted" style="color:var(--bad)">${esc(l.Notes)}</div>`:""}</div>`;
   }).join("");
-  $("rxLines").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editLine(Number(b.dataset.edit)));
+  $("rxLines").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openUnit(Number(b.dataset.edit),false));
+  showLabelBox();
 }
-/* 3.8: correct a line's description or remarks before the GRV */
-async function editLine(row){
-  const l=(RX.lines||[]).find(x=>x._row===row); if(!l) return;
-  const d=prompt("Description for this item:",l.Description||""); if(d===null) return;
-  const n=prompt("Remarks / condition note (leave empty for none):",l.Notes||""); if(n===null) return;
-  if(!d.trim()) return toast("The description cannot be empty");
-  try{ await api("updateLine",{shipmentNo:RX.shipmentNo,row,fields:{Description:d.trim(),Notes:n.trim()}}); toast("Line updated"); await refreshShipment(); }
-  catch(e){ toast(e.message); }
+
+/* ---------- 3.9: condition ticks, photos and details of one unit ---------- */
+const CONDS=[["Damaged","متضرر"],["Torn","ممزق"],["Scratched","مخدوش"],["Damp","مبلول"],["Other","شيء آخر"]];
+function condList(v){return String(v||"").split(/[,;|]/).map(x=>x.trim()).filter(Boolean).map(x=>/^wet$/i.test(x)?"Damp":x)}
+function photosOf(l){return String((l&&l.Photos)||"").split(/\n+/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^Label:\s*(\S+)/i);return m?{url:m[1],label:true}:{url:x,label:false}})}
+let UNIT=null;   // row of the unit open in the panel
+function unitLine(){return (RX.lines||[]).find(x=>x._row===UNIT)}
+function openUnit(row, justScanned){
+  if(!srvAtLeast(2,15)) return;   // old server: no ticks or photos yet
+  UNIT=row; const l=unitLine(); if(!l) return;
+  $("ulTitle").textContent=justScanned?"Just scanned":"This unit";
+  $("ulInfo").innerHTML=`<strong>${esc(l.Description||"")}</strong><div class="muted">${itemLine(l,RX.clientCode)}${l.ItemID?" · "+esc(l.ItemID):""}${l.Location?" → "+esc(l.Location):""}</div>`;
+  const on=condList(l.Condition);
+  $("ulConds").innerHTML=CONDS.map(([e,a])=>`<label class="cond${on.includes(e)?" on":""}"><input type="checkbox" data-cond="${e}" ${on.includes(e)?"checked":""}> ${e} · <span class="arx">${a}</span></label>`).join("");
+  $("ulConds").querySelectorAll("input").forEach(i=>i.onchange=saveConds);
+  $("ulNote").value=l.Notes||"";
+  $("ulMore").style.display=justScanned?"none":"block";
+  $("ulBatch").value=l.BatchProject||""; $("ulProd").value=lineDate(l.ProdDate)||l.ProdDate||""; $("ulDesc").value=l.Description||"";
+  $("ulPhotoMsg").textContent="Saved small to Drive";
+  renderUnitPhotos();
+  $("rxUnit").style.display="block";
+  if(!justScanned) $("rxUnit").scrollIntoView({behavior:"smooth",block:"start"});
 }
-document.querySelectorAll("[data-qn]").forEach(b=>b.onclick=()=>{
-  const w=b.dataset.qn, i=$("rxNote");
-  if(w){ const cur=i.value.trim(); if(!cur.toLowerCase().split(/[,;]\s*/).includes(w.toLowerCase())) i.value=cur?cur+", "+w:w; }
-  i.focus();
+function renderUnitPhotos(){
+  const l=unitLine(); const ps=photosOf(l);
+  $("ulPhotos").innerHTML=ps.map((p,i)=>`<span class="ph"><a href="${esc(p.url)}" target="_blank" rel="noopener">${p.label?"Label photo":"Photo "+(i+1)}</a><button type="button" aria-label="Remove photo" data-rm="${esc(p.url)}">×</button></span>`).join("");
+  $("ulPhotos").querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Take this photo off the unit? (It stays in Drive.)")) return;
+    try{ const r=await api("removePhoto",{shipmentNo:RX.shipmentNo,row:UNIT,url:b.dataset.rm}); l.Photos=r.photos; renderUnitPhotos(); refreshShipment(); }catch(e){ toast(e.message); }
+  });
+}
+async function saveUnit(fields,msg){
+  const l=unitLine(); if(!l) return;
+  try{ await api("updateLine",{shipmentNo:RX.shipmentNo,row:UNIT,fields}); Object.assign(l,fields); if(msg) toast(msg); refreshShipment(); }
+  catch(e){ toast(e.message,true); }
+}
+async function saveConds(){
+  const list=[...$("ulConds").querySelectorAll("input:checked")].map(i=>i.dataset.cond);
+  $("ulConds").querySelectorAll(".cond").forEach(c=>c.classList.toggle("on",c.querySelector("input").checked));
+  await saveUnit({Condition:list.join(", ")});
+  if(list.includes("Other")&&!$("ulNote").value.trim()){ $("ulNote").focus(); toast("Type what the other problem is in the note"); }
+  else $("rxScan").focus();   // ready for the next scan
+}
+$("ulNote").addEventListener("change",()=>saveUnit({Notes:$("ulNote").value.trim()},"Note saved"));
+$("ulNote").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("ulNote").blur(); $("rxScan").focus(); } });
+$("ulClose").onclick=()=>{ $("rxUnit").style.display="none"; UNIT=null; $("rxScan").focus(); };
+$("ulSaveMore").onclick=()=>{
+  if(!$("ulDesc").value.trim()) return toast("The description cannot be empty");
+  saveUnit({BatchProject:$("ulBatch").value.trim(),ProdDate:$("ulProd").value.trim(),Description:$("ulDesc").value.trim()},"Details saved");
+};
+/* small photo (about 1200 px, 100–200 KB) */
+function smallPhoto(file){
+  return new Promise((ok,fail)=>{
+    const img=new Image(), rd=new FileReader();
+    rd.onload=()=>{ img.onload=()=>{ const m=1200, s=Math.min(1,m/Math.max(img.width,img.height)), c=document.createElement("canvas");
+      c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext("2d").drawImage(img,0,0,c.width,c.height); ok(c.toDataURL("image/jpeg",.6)); };
+      img.onerror=fail; img.src=rd.result; };
+    rd.onerror=fail; rd.readAsDataURL(file);
+  });
+}
+async function uploadPhoto(row,dataUrl,kind){
+  const r=await api("addPhoto",{shipmentNo:RX.shipmentNo,row,dataUrl,kind});
+  const l=(RX.lines||[]).find(x=>x._row===row); if(l) l.Photos=r.photos;
+  return r;
+}
+$("ulPhoto").addEventListener("change",async()=>{
+  const f=$("ulPhoto").files[0]; $("ulPhoto").value=""; if(!f||!UNIT) return;
+  $("ulPhotoMsg").textContent="Saving photo…";
+  try{ const d=await smallPhoto(f); await uploadPhoto(UNIT,d,"damage"); $("ulPhotoMsg").textContent="Photo saved ("+Math.round(d.length*0.75/1024)+" KB)"; renderUnitPhotos(); refreshShipment(); }
+  catch(e){ $("ulPhotoMsg").textContent="Photo NOT saved: "+(e.message||e); }
+  $("rxScan").focus();
+});
+
+/* ---------- 3.9: label in use (batch and production date carried from reel to reel) ---------- */
+function batchKey(b,short){const k=String(b||"").toLowerCase().replace(/[^a-z0-9]/g,"");return short?k.slice(0,9):k}
+/* Frohnleiten reel barcodes carry the batch: 4468640 03 0 010 → batch 4468640-03 */
+function batchFromCode(code){const m=String(code||"").replace(/^0+(?=\d{13}$)/,"").match(/^(\d{7})(\d{2})\d(\d{3})$/);return m?m[1]+"-"+m[2]:""}
+function showLabelBox(){
+  const code=RX.clientCode, need=required(code), keyF=["BatchProject","ProdDate"].filter(f=>need.includes(f));
+  const prev=LAST_NEED[RX.shipmentNo||""]||{}, lb=LAST_BATCH[RX.shipmentNo||""]||"";
+  if(!keyF.length&&!lb){ $("rxLabelBox").style.display="none"; return; }
+  $("rxLabelBox").style.display="flex";
+  $("lbBatch").textContent=prev.BatchProject||lb||"—"; $("lbProd").textContent=prev.ProdDate||"—";
+}
+$("lbPhoto").addEventListener("change",async()=>{
+  const f=$("lbPhoto").files[0]; $("lbPhoto").value=""; if(!f) return;
+  if(!needServer(2,15)) return;
+  try{ PENDING_LABEL=await smallPhoto(f); }catch(e){ return toast("Photo not readable. Take it again."); }
+  const prev=LAST_NEED[RX.shipmentNo||""]||{}; delete prev.ProdDate; delete prev.BatchProject; LAST_NEED[RX.shipmentNo||""]=prev;
+  showLabelBox();
+  if(RX.step==="ready"){ $("rxNeed").querySelectorAll("input[data-f=ProdDate],input[data-f=BatchProject]").forEach(i=>i.value=""); const i=$("rxNeed").querySelector("input"); if(i) i.focus(); }
+  strip("rxStrip","warn","Label photo kept. Type the new batch / production date on the next unit; the photo goes with it.");
+  if(RX.step!=="ready") $("rxScan").focus();
 });
 function resetScan(){
   RX.line=null; RX.code=null; RX.step="item"; RX.extra=null;
@@ -1051,7 +1207,7 @@ function resetScan(){
   $("rxScan").value=""; $("rxScan").focus();
 }
 $("rxCancel").onclick=()=>{ resetScan(); strip("rxStrip","info","Cancelled — scan the next item."); };
-$("rxBack").onclick=()=>{ $("rxWork").style.display="none"; $("rxPick").style.display="block"; loadOpenShipments(); };
+$("rxBack").onclick=()=>{ $("rxWork").style.display="none"; $("rxPick").style.display="block"; $("rxUnit").style.display="none"; $("rxGrv").style.display="none"; UNIT=null; PENDING_LABEL=null; loadOpenShipments(); };
 
 function updateSaveLabel(){
   const l=$("rxLoc").value.trim();
@@ -1111,12 +1267,19 @@ function proceedReceive(){
   const what=RX.extra?(RX.extra.Description||"extra item"):(RX.line.Description||"item");
   const miss=RX.line?required(code).filter(f=>String(RX.line[f]==null?"":RX.line[f]).trim()===""):[];
   $("rxDetailInfo").innerHTML=RX.line?`<strong>${esc(RX.line.Description||"")}</strong><div class="muted">${itemLine(RX.line,code)}</div>`:`<strong>${esc(what)}</strong>`;
-  const prev=LAST_NEED[RX.shipmentNo||""]||{}, carried=miss.some(f=>prev[f]);
+  // 3.9: is this a new batch? (from the packing list, or from the reel's own barcode)
+  const thisB=RX.line&&RX.line.BatchProject?String(RX.line.BatchProject):(RX.extra&&RX.extra.BatchProject)||batchFromCode(RX.code);
+  const lastB=LAST_BATCH[RX.shipmentNo||""]||"", shortCmp=!!batchFromCode(RX.code)&&!(RX.line&&RX.line.BatchProject);
+  RX.alert=thisB&&lastB&&batchKey(thisB,shortCmp)!==batchKey(lastB,shortCmp)?"New batch "+thisB+" (was "+lastB+"): check the label and its production date":"";
+  RX.batch=thisB||"";
+  const prev=Object.assign({},LAST_NEED[RX.shipmentNo||""]||{});
+  if(RX.alert){ delete prev.ProdDate; if(!(RX.line&&RX.line.BatchProject)) delete prev.BatchProject; }
+  const carried=miss.some(f=>prev[f]);
   $("rxNeed").innerHTML=miss.length?`<p class="need">Missing — fill in now${carried?" (filled from the last item: change it if this one is different)":""}:</p><div class="row">`+
     miss.map(f=>`<div><label for="need_${f}">${esc(L(code,f))}</label><input id="need_${f}" data-f="${f}" value="${esc(prev[f]||"")}"></div>`).join("")+`</div>`:"";
   if(!miss.length && $("rxLoc").value.trim()) return doReceive();
   $("rxDetail").style.display="block"; updateSaveLabel();
-  strip("rxStrip","info",RX.code+" → "+what);
+  strip("rxStrip",RX.alert?"warn":"info",RX.alert?RX.alert:RX.code+" → "+what);
   if(miss.length){
     $("rxPrompt").textContent="Fill in the missing details, then press Receive";
     $("rxNeed").querySelectorAll("input").forEach(i=>i.addEventListener("keydown",e=>{ if(e.key==="Enter") doReceive(); }));
@@ -1139,19 +1302,25 @@ async function doReceive(){
   const note=$("rxNote").value.trim(), code=RX.code;
   RX.busy=true; $("rxSave").disabled=true;
   try{
+    let row=null;
     if(RX.nolist){
       const r=await api("receiveNoList",{clientCode:RX.clientCode,inRef:RX.inRef,shipmentNo:RX.shipmentNo||"",
                                          itemId:code,location:loc,note,item:RX.extra});
-      RX.shipmentNo=r.shipmentNo; $("rxTitle").textContent=r.shipmentNo+" — "+RX.clientName;
+      RX.shipmentNo=r.shipmentNo; row=r.row||null; $("rxTitle").textContent=r.shipmentNo+" — "+RX.clientName;
       ["nlDesc","nlSerial","nlGross","nlBatch","nlUnit","nlNotes"].forEach(i=>$(i).value="");
     }
-    else if(RX.extra) await api("addExtraItem",{shipmentNo:RX.shipmentNo,itemId:code,location:loc,note,item:RX.extra});
-    else await api("receiveItem",{shipmentNo:RX.shipmentNo,row:RX.line._row,itemId:code,location:loc,note,fields:dockFields()});
+    else if(RX.extra){ const r=await api("addExtraItem",{shipmentNo:RX.shipmentNo,itemId:code,location:loc,note,item:RX.extra}); row=r.row||null; }
+    else { await api("receiveItem",{shipmentNo:RX.shipmentNo,row:RX.line._row,itemId:code,location:loc,note,fields:dockFields()}); row=RX.line._row; }
     LAST_LOC[RX.shipmentNo]=loc;
     const typed=dockFields(); if(Object.keys(typed).length) LAST_NEED[RX.shipmentNo||""]=Object.assign({},LAST_NEED[RX.shipmentNo||""]||{},typed);
-    strip("rxStrip","ok","Received "+code+" → "+loc+(note?" · noted":""));
+    const b=typed.BatchProject||RX.batch; if(b) LAST_BATCH[RX.shipmentNo||""]=b;
+    strip("rxStrip",RX.alert?"warn":"ok",(RX.alert?RX.alert+" · ":"")+"Received "+code+" → "+loc+(note?" · noted":""));
     $("rxNote").value="";
-    resetScan(); refreshShipment();
+    const alertNow=RX.alert;
+    resetScan(); await refreshShipment();
+    if(row&&PENDING_LABEL&&srvAtLeast(2,15)){ try{ await uploadPhoto(row,PENDING_LABEL,"label"); PENDING_LABEL=null; }catch(e){ toast("Label photo NOT saved: "+e.message,true); } }
+    if(row) openUnit(row,true);
+    if(alertNow) beep(false);
   }catch(err){
     strip("rxStrip","bad",err.message);
     $("rxDetail").style.display="block"; updateSaveLabel();
@@ -1174,16 +1343,50 @@ $("rxLabels").onclick=async()=>{
 };
 $("rxComplete").onclick=async()=>{
   if(!RX.shipmentNo) return toast("Nothing received yet");
-  const waiting=RX.lines.filter(l=>l.Received==="No").length;
-  const din=$("rxDate").value;
-  if(!confirm("Complete "+RX.shipmentNo+" and issue a GRV?\nDate in: "+(dmy(din)||"today")+(waiting?"\n\n"+waiting+" line(s) not received will be marked MISSING.":""))) return;
+  if(!needServer(2,15)) return;
+  await refreshShipment();
+  const L=RX.lines, got=L.filter(l=>l.Received==="Yes"||l.Received==="Extra"), miss=L.filter(l=>l.Received==="No");
+  if(!got.length) return toast("Nothing has been received on this shipment yet");
+  const exp=RX.nolist?[]:L.filter(l=>l.Received!=="Extra");
+  const sum=(a,f)=>a.reduce((s,l)=>s+(Number(String(l[f]==null?"":l[f]).replace(/,/g,""))||0),0);
+  const first=L[0]||{}, c=clientOf(first.ClientCode), times=got.map(l=>l.ScannedAt).filter(Boolean).sort();
+  const hm=v=>{const d=new Date(v);return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+  $("grvInfo").innerHTML=`<b>${esc(RX.shipmentNo)}</b> · ${esc(first.ClientName||"")}${first.ContainerNo?" · Container "+esc(first.ContainerNo):""}${first.InRef?" · "+esc(first.InRef):""}<br>
+    Date in ${dmy($("rxDate").value)||"today"} · started ${times.length?hm(times[0]):"—"} · now ${hm(new Date())} · received by ${esc(S.user||"")}`;
+  const unitW=got.some(l=>l.Shape==="Cylinder")?"Reels":"Units";
+  const rowsT=[[unitW,exp.length,got.length,v=>String(Math.round(v))],["Net weight",sum(exp,"NetWeight_kg"),sum(got,"NetWeight_kg"),v=>Math.round(v).toLocaleString("en-US")+" kg"],
+               ["Gross weight",sum(exp,"Weight_kg"),sum(got,"Weight_kg"),v=>Math.round(v).toLocaleString("en-US")+" kg"]].filter((r,i)=>i===0||r[1]||r[2]);
+  $("grvTotals").innerHTML=exp.length?`<table class="cmp"><tr><th></th><th>Expected</th><th>Received</th><th>Difference</th></tr>`+
+      rowsT.map(r=>{const d=r[2]-r[1];return `<tr><td>${r[0]}</td><td>${r[3](r[1])}</td><td><b>${r[3](r[2])}</b></td><td class="${Math.abs(d)>0.5?"neg":""}">${Math.abs(d)>0.5?(d>0?"+":"−")+r[3](Math.abs(d)):"—"}</td></tr>`}).join("")+`</table>`
+    :`<table class="cmp"><tr><th></th><th>Received</th></tr>`+rowsT.map(r=>`<tr><td>${r[0]}</td><td><b>${r[3](r[2])}</b></td></tr>`).join("")+`</table><p class="muted">Not announced: check these totals against the paperwork.</p>`;
+  $("grvMissing").innerHTML=miss.length?`<h3 style="color:var(--bad)">Not received · <span class="arx">لم يتم استلامه</span> (${miss.length})</h3>`+miss.slice(0,40).map(l=>`<div class="muted">${esc(l.Description||"")} · ${itemLine(l,first.ClientCode)}</div>`).join(""):"";
+  const noted=got.filter(l=>condList(l.Condition).length||String(l.Notes||"").trim());
+  $("grvNotes").innerHTML=`<h3>Condition</h3><div class="muted">${noted.length?noted.length+" with notes · "+(got.length-noted.length)+" in good condition":"All "+got.length+" in good condition"}</div>`+
+    noted.slice(0,40).map(l=>`<div class="muted" style="color:var(--bad)">${esc(itemLine(l,first.ClientCode).replace(/<[^>]+>/g,""))}: ${esc([condList(l.Condition).join(", "),l.Notes].filter(Boolean).join(" · "))}${photosOf(l).filter(p=>!p.label).length?" · "+photosOf(l).filter(p=>!p.label).length+" photo(s)":""}</div>`).join("");
+  if(!$("grvVehicle").options.length||$("grvVehicle").options.length<2) await loadVehicles();
+  const sqm=c&&c.CountBy==="sqm";
+  $("grvAreaRow").style.display=sqm?"block":"none"; if(sqm&&!$("grvArea").value) $("grvArea").value=c.AreaNow===""||c.AreaNow==null?"":c.AreaNow;
+  $("rxGrv").style.display="block"; $("rxUnit").style.display="none";
+  $("rxGrv").scrollIntoView({behavior:"smooth",block:"start"});
+};
+$("grvBack").onclick=()=>{ $("rxGrv").style.display="none"; $("rxScan").focus(); };
+$("grvGo").onclick=async()=>{
+  const vehicleType=$("grvVehicle").value; if(!vehicleType){ $("grvVehicle").focus(); return toast("Choose the vehicle type. It is needed for billing."); }
+  const c=clientOf((RX.lines[0]||{}).ClientCode), sqm=c&&c.CountBy==="sqm", areaSqm=$("grvArea").value.trim();
+  if(sqm&&areaSqm===""){ $("grvArea").focus(); return toast("Type the m² in use after this delivery"); }
+  const waiting=RX.lines.filter(l=>l.Received==="No").length, din=$("rxDate").value;
+  if(waiting&&!confirm(waiting+" unit(s) not received will be marked MISSING and listed in the GRV email. Issue the GRV?")) return;
+  $("grvGo").disabled=true;
   try{
-    const r=await api("completeShipment",{shipmentNo:RX.shipmentNo,dateIn:din});
+    const r=await api("completeShipment",{shipmentNo:RX.shipmentNo,dateIn:din,vehicleType,driverName:$("grvDriver").value.trim(),
+      plateNo:$("grvPlate").value.trim(),sealNo:$("grvSeal").value.trim(),areaSqm});
     const sent=r.emailError?"\n\nThe GRV email was NOT sent: "+r.emailError
       :(r.emailedTo&&r.emailedTo.length?"\n\nGRV emailed to:\n"+r.emailedTo.join("\n")+(r.emailCc?"\nCopy to: "+r.emailCc:""):"");
-    alert("GRV "+r.grv+" issued.\n"+r.received+" items moved into stock"+(r.missing.length?"\n"+r.missing.length+" marked missing":"")+sent);
-    $("rxBack").onclick();
+    alert("GRV "+r.grv+" issued.\n"+r.received+" units moved into stock"+(r.missing.length?"\n"+r.missing.length+" marked missing":"")+sent);
+    ["grvDriver","grvPlate","grvSeal","grvArea"].forEach(i=>$(i).value=""); $("grvVehicle").value="";
+    $("rxGrv").style.display="none"; $("rxBack").onclick(); loadClients();
   }catch(e){ alert(e.message); }
+  $("grvGo").disabled=false;
 };
 
 // ---------- receive without a list ----------
@@ -1193,7 +1396,7 @@ $("nlStart").onclick=()=>{
   RX={shipmentNo:null,lines:[],line:null,code:null,step:"item",extra:null,nolist:true,busy:false,
       clientCode:code,clientName:c.ClientName||code,inRef:$("nlRef").value.trim()};
   $("nlRef").value=""; $("rxLoc").value=""; $("rxNote").value="";
-  $("rxPick").style.display="none"; $("rxWork").style.display="block";
+  $("rxPick").style.display="none"; $("rxWork").style.display="block"; $("rxUnit").style.display="none"; $("rxGrv").style.display="none";
   $("rxTitle").textContent="New delivery — "+RX.clientName;
   refreshShipment(); resetScan();
   strip("rxStrip","info","Type the shelf location, then scan the item's own barcode (or stick a label on it and scan that).");
@@ -1547,6 +1750,7 @@ $("dsPickup").onclick=async()=>{
   if(!$("puVehicle").value) loadVehicles();   // picks up changes made in Offer Desk
   $("puTitle").textContent="Pickup — "+DS.despatchNo+" — "+DS.clientName;
   $("puDate").value=isoToday(); $("puDate").max=isoToday(); $("puVoucher").value=""; $("puNoEmail").checked=false; puDateNote();
+  { const c=clientOf(DS.clientCode), sqm=c&&c.CountBy==="sqm"; $("puAreaRow").style.visibility=sqm?"visible":"hidden"; $("puArea").value=sqm&&c.AreaNow!==""&&c.AreaNow!=null?c.AreaNow:""; }
   renderLoad(); sizeSig(); $("puScan").focus();
 };
 function renderLoad(){
@@ -1600,7 +1804,9 @@ $("puGo").onclick=async()=>{
   if(despatchDate>isoToday()) return toast("The despatch date can't be in the future");
   if(!voucherNo && (!driverName||!plateNo)) return toast("Enter the driver name and plate no.");
   const vehicleType=$("puVehicle").value, trips=Math.max(1,Math.round(Number($("puTrips").value)||1));
-  if(!vehicleType && !confirm("No vehicle chosen. The trip can't be billed without it. Record the pickup anyway?")) return;
+  if(!vehicleType){ $("puVehicle").focus(); return toast("Choose the vehicle type. It is needed for billing."); }
+  const pc=clientOf(DS.clientCode), areaSqm=$("puArea").value.trim();
+  if(pc&&pc.CountBy==="sqm"&&areaSqm===""){ $("puArea").focus(); return toast("Type the m² in use after this pickup"); }
   const sv=String(SERVER_VERSION).split(".").map(Number), newServer=sv[0]>2||(sv[0]===2&&(sv[1]||0)>=11);
   if((despatchDate!==isoToday()||voucherNo||noEmail) && !newServer)
     return alert("The server is still on "+(SERVER_VERSION||"an older version")+". Install SS Inventory Code.gs 2.11 first, or the date, paper no. and email choice would be ignored.");
@@ -1618,9 +1824,9 @@ $("puGo").onclick=async()=>{
   try{
     const r=await api("recordPickup",{despatchNo:DS.despatchNo,driverName,plateNo,driverId:$("puId").value.trim(),
       vehicleType,trips,imageDataUrl,confirmedIds:Object.keys(LOADED).filter(k=>LOADED[k]),
-      despatchDate,voucherNo,noEmail});
+      despatchDate,voucherNo,noEmail,areaSqm});
     alert("GIV "+r.givNo+" issued — "+DS.despatchNo+" collected on "+dmy(despatchDate)+"."+(noEmail?" No email sent.":""));
-    ["puDriver","puPlate","puId","puVoucher"].forEach(i=>$(i).value=""); $("puNoEmail").checked=false; $("puPhoto").value=""; $("puVehicle").value=""; $("puTrips").value="1";
+    ["puDriver","puPlate","puId","puVoucher"].forEach(i=>$(i).value=""); $("puNoEmail").checked=false; $("puPhoto").value=""; $("puVehicle").value=""; $("puTrips").value="1"; $("puArea").value="";
     DS=null; LOADED={}; store.del("ssDsp"); $("puWork").style.display="none"; $("dsPick").style.display="block"; showTab("home");
   }catch(e){ alert(e.message); }
   $("puGo").disabled=false;
